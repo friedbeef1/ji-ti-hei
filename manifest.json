@@ -1,0 +1,15 @@
+{
+  "name": "Ji Ti Hei",
+  "short_name": "Ji Ti Hei",
+  "description": "One motel worth fighting for. Six nights on the Strip.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#2d201d",
+  "theme_color": "#2d201d",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
