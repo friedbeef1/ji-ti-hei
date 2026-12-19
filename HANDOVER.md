@@ -53,7 +53,7 @@ Quick index (all verified present in this build):
 | Scoped slowdown | `__slowFactor` |
 | Scripted playtest harness | `runQA` |
 
-**If you have one hour, do this:** read §1 and §2 to know the loop and the rules; read §3.3 and §3.4 to know what the numbers are; read §5.6 to know which AI code is actually live in story mode; then open the live game with the console probe in §9.5 and change one number, e.g. `BALANCE.smg.dmg`, and watch it land.
+**If you have one hour, do this:** read §1 and §2 to know the loop and the rules; read §3.3 and §3.4 to know what the numbers are; read §5.6 to know which AI code is actually live in story mode; read §11 before you build anything, because it is the list of what he has already asked for; then open the live game with the console probe in §9.5 and change one number, e.g. `BALANCE.smg.dmg`, and watch it land.
 
 **What "the game" actually is, mechanically.** `index.html` loads `main.js`. `main.js` builds a React story shell (title, story cards, menus) and, when a fight starts, decodes an embedded gzipped HTML document (`DUEL_HTML_GZ_B64`, in main.js) into the same page and boots the three.js engine against a query string (`injectDuel`, in main.js). So the fight is not an iframe and not a separate route: it is the same page with `?arena=sunset&mode=story&encounter=swarm&level=1&year=1&round=…`, and the shell and the fight talk over `window.postMessage` with the message type `sunset-battle-result` (in main.js).
 
@@ -616,7 +616,7 @@ Each item says what is understood. None of these are guesses dressed as facts: w
 7. **Boss `aimed` state can flicker.** `aimTime` resets whenever line of sight is older than 0.25 s, so a player peeking in and out of cover can repeatedly deny the boss its +30%. This may be the intended counter-play; it is undocumented either way.
 8. **Two owners of lighting, by agreement.** `applyNightLook` grades colour, `lighting.js` sets intensity, and the order is explicit in a comment. It works, but anyone adding light logic must respect the split or the dark ladder will fight the night grade.
 9. **`/api/feedback` is not in the tree.** It is a Cloudflare Pages Function, separate from this build; the 17 December backup note says its original source was lost and a rebuild written on 14 December exists but is not archived with the game.
-10. **`girls/` and `images/` are empty** in the 17 December build, so any garden-girl model loading falls back. I did not verify whether the live build now serves those files; check `curl -sI https://ji-ti-hei.anyinkling.com/girls/<file>.glb` for the specific model before assuming either way.
+10. **The 17 December backup omits the girl models**, so a restore from that archive leaves the garden without its cast. The live domain does serve them: `girls/mei.glb` is 3,015,856 B and `girls/jules.glb` is 2,913,428 B, both as `model/gltf-binary`. If you restore from the Drive archive, fetch the models separately.
 11. **A hidden cheat triples player health.** `applyCheat` sets `game.__hpScale = 3` and health to 300, reachable from the Konami-style sequences in `main.js`. Fine as an easter egg; do not let it ship enabled.
 12. **Dead fields.** `LEVELS[].slow`, `DuelBot.fireAt`, and a duplicated `WEAPONS.rl.radius = 5` immediately overwritten by `= 6`. Harmless, but they mislead the next reader.
 13. **`window.__jthNightRollback` is only partially wired.** The retry path exists in the shell (restores health, armour and score) and the fight side has a hook, but nothing in this build sets the flag that arms it. Treat night retries as unimplemented until you find the caller.
@@ -629,8 +629,135 @@ Each item says what is understood. None of these are guesses dressed as facts: w
 - Should story mode offer Easy / Normal / Hard, now that all three curves exist?
 - Should enemies pick up guns in story mode, as they do in duel mode?
 - Which copy is authoritative: the live tree, the GitHub repo (2 December, 19.3 MB `main.js`) or the Drive backup (17 December)? All three disagree; see §9.4. Only one can be the source of truth for the next change.
+- What number he wants for the rocket splash (330, or back to 220), and whether both roof weapons should sit on the roof. Both are his to decide and both are still open; see §11.9.
 
 ---
+
+---
+
+## 11. Requested but not built
+
+Everything below is something he asked for that is still open on 19 December 2026. Read it before you build anything, because a next developer who does not know this list will spend the first week rebuilding things that already exist, or shipping things he has already rejected.
+
+**How to read the states.** The record distinguishes three things, and this section keeps them apart:
+
+- **Built, not judged.** The change is in the live build or in the last test build, and no message from him says whether it is right. He was asked, in one five-item message on 12 December at 18:07, to play build `ramphs44-7` and report what he had actually looked at. He never answered. So most of this list is built and unjudged, not unbuilt.
+- **Built in part.** Some of what he asked for shipped, the rest did not. The split is stated.
+- **Not built.** Nothing was done, and the reason is recorded.
+
+His own words are in quotes only where the record has them. Everything else is a paraphrase of the request and is marked as such.
+
+### 11.1 Enemy movement and animation reads poorly
+
+- **He asked** on 10 December at 23:08, and it was his top priority: the enemy animation is very poor, smooth for his own movement but bad for theirs. He later wrote "Enemies movement is too priority".
+- **State: built and live, not judged.**
+- **What was wrong**, measured rather than guessed: enemy body yaw was snapped to the facing direction and then given `rand(-0.24, 0.24)` radians of aim error on every 60 Hz tick. The bodies reversed direction **26.9 times a second**. Path following snapped yaw too. The player's path never did this, which is exactly why his own movement felt smooth and theirs did not.
+- **What was changed**: a **9 rad/s** turn-rate cap on body yaw, and the aim error moved off the body onto `__aimYaw` and `__aimPitch`, so the body turns and only the aim jitters. Measured on the preview: enemy body rotation **0.69 / 0.30 degrees per frame** against **5.83 / 5.81** before, reversals down to 3.8 and 0.8. A second defect was found the same day: the player's own animation mixer was a two-value switch (`timeScale` 0 or 1), so his walk snapped; it now uses the same continuous 0.6 to 1.7 times curve the enemies use.
+- **What is still not done**: there are no strafe or idle animation clips. The clips that exist are `walk`, `run`, `jump_start`, `jump_air`, `jump_land`. An enemy that circles you therefore slides sideways. That is a content gap, not a code gap, and no amount of tuning fixes it.
+- **Why it is not closed**: he has not judged the fix. Do not report it as fixed to him; report it as "in the build you have, unjudged".
+
+### 11.2 Full screen everywhere, menus included
+
+- **He asked** on 11 December at 01:14: go straight into full screen the moment it starts, not just the fight, everything, menu also, with no transition back and forth. One full screen for the whole app, entered on the first touch, re-entered if it is knocked out, and the layout must survive a rotate.
+- **State: built and live, not judged.** `fullscreen-shell.js` is in the live tree. Verified on the preview: `document.fullscreenElement` is the HTML element after one tap, full screen holds through the menu and the fight, and the canvas follows a rotate to 390x844 and back.
+- **Two hard limits, not defects**: browsers refuse full screen without a user gesture, so the first tap is unavoidable, and iPhone Safari does not support the API at all.
+- **Why it is not closed**: his Fold verdict.
+
+### 11.3 Under-umbrella graphics
+
+- **He reported** that the graphics get weird when you are under the umbrella and look up.
+- **State: built and live (since 12 December), not judged.**
+- **Cause**: the canopy fabric is single-sided (`MeshLambertMaterial`, `side = FrontSide`), so from underneath it is culled and you see the renderer's clear colour with the octagon edge showing. Frozen-frame mean luminance 34.5 before, 97.8 after.
+- **Fix**: `DoubleSide` plus a mid-dark tint `0x6e6e72` on that one material. A near-black tint loses the canopy entirely; a pale double-side reproduces the same failure.
+- **A lesson worth keeping**: the fix was reported live on 11 December and was **not in any deployed build** until 12 December 14:33. Every build from ramphs-22 to ramphs-29 carried the identical single-sided constructor. The earlier "verified at runtime" was a session against a preview, not the served alias. Verify on the served URL, by hash, before saying a fix is live.
+- **Still open**: the decal behaviour at the canopy boundary was never proved, because a shot could not be made to reach the boundary on either build.
+
+### 11.4 Arena materials read as the materials they are
+
+- **He asked** on 11 December at 01:23, in his words: "textures need to be worked on, man, just really bad textures."
+- **State: built in part, not judged.** He said "Go" on 12 December at 12:57 to a one-hour pass, and that pass shipped: kerb gets concrete instead of the grass texture it was wearing, rear lot and walk strip get the same tile, the two side ground strips are covered, and the pool ripple is tied to world scale. Five of six surfaces were proved at runtime on the served alias.
+- **Explicitly not in that pass**: walls and sky, which were costed at 75 and 40 minutes and held back.
+- **What the analysis learned**, and this is the part that saves the next week: the deck reads well because it is the only large ground surface with an image map at all, at 512 px per 3.2 m (160 px/m) with structure at three scales. The pool is at 87 px/m and still reads flat. Resolution is not the problem. Also: the rear lot is constructed in code as a Lambert material with a flat colour, and at runtime it is a toon material with a 256 map and a different colour. Reading the constructor and reporting from it gave the wrong answer once already. Read the live scene graph.
+- **Still open**: walls, sky, grass verge and palms; and his verdict on the six that shipped.
+
+### 11.5 Lofi mode: no fight, ambient prompts, looping music, and the missing lose sound
+
+- **He asked** for a mode with no fight at all, something he can leave running, with looping music and random prompts inviting him to look at the sky, take in the scenery or talk to people. Separately, losing in the story game showed the picture but played no sound.
+- **State: built and live, not judged.**
+- **What was wrong with the lose sound**: it was not missing. `annlose.mp3` peaked at **-23.0 dBFS** against **-3.8 dBFS** for `annwin`, so it was 20 dB quiet. Fixed in place at +21 dB with a limiter, same recording.
+- **What else was leaking into lofi**: the shared fight opening (round card, FIGHT card, announcer) and a stuck `LOADING SOUNDS` overlay. Both are now gated on `mode=chill`. The garden's silence was because the announcer set was only ever assigned on the battle boot path, so the garden never fetched the 15 clips unless a story fight had already run.
+- **Still open**: his ear on a real device, and the music routing he settled on 11 December (story battle music should be the six street-fighter tracks, the garden the generated lofi tracks) is worth re-checking against what the build actually plays.
+
+### 11.6 Menu pause holding on his Fold
+
+- **He asked** on 11 December at 12:35 that opening the menu pause the whole fight, not just the pause button.
+- **State: built and live, not judged.** `menu-pause.js` is in the live tree. It holds the fight while the hamburger menu is open and shares one pause lock with the feedback panel, the portrait gate and the game's own pause overlay, so the fight only resumes when every holder has let go.
+- **Why it is not closed**: only he can confirm it on the Fold.
+
+### 11.7 Boss fight flow
+
+- **He asked** for three things: the weapon he had for the last goon carries into the boss fight; beating the boss runs a cutscene into the next round; goons only come back if he loses. He also asked whether the game already did this, which had to be answered from the build.
+- **State: built in part, not judged.**
+- **What the build did before**: guns did **not** carry into the boss (health and vest did), and a boss win did not reach the clear card at all, because the rollback branch never checked `won`, so a win ran the loss path and restarted the goons with the vest rolled back.
+- **What was changed**: the rollback is now guarded with `!won`; the goon-round weapon set is carried into the boss and re-granted after `game.start()` resets magazines; the pistol is exempt and keeps its 12/36; carried guns get full magazines. Verified in a live fight: sniper in hand at boss start with vest 125, and the closing card reached.
+- **Still not built**: a bespoke cutscene after a boss win. The flow reaches the existing closing card and the ending film; nobody built a new scene.
+- **Why it is not closed**: his verdict.
+
+### 11.8 Sniper scope slows time to half
+
+- **He asked** that while scoped with the sniper, time slow to half speed so aiming and shooting are manageable, returning to normal when he leaves the scope. He framed it as a scope behaviour, not a difficulty setting.
+- **State: built and live, not judged.** `game.__slowFactor()` returns 0.5 only when the fight is playing, not over, not dying, not win-pending, scoped, and holding the sniper. Measured: forcing 0.5 advanced game time 0.35 s over 2.5 s of wall clock, a ratio of 0.467 (the gap is the headless frame cap). It composes with the 0.35 times boss-kill slow motion rather than fighting it.
+- **Why it is not closed**: his verdict.
+
+### 11.9 The weapons pass
+
+- **He asked** for four things: rocket launcher reload halved, splash damage doubled, the launcher model scaled down with a side-by-side at matched scale, and the roof pickups swapped so the sniper sits where the launcher was.
+- **State: built in part, with two decisions still open.**
+- **Built**: reload 3.5 to **1.75**; splash 220 to **440**; launcher scale 1.3 to **0.9**, which he approved in his own words ("model size is okay"); roof pickups swapped, launcher now at the west rooftop and sniper on the upper platform.
+- **Open, and it needs a number from him**: he then said the doubled splash felt too big on the launcher and asked for either **330** or back to **220** with only the reload change kept. Nothing was chosen. **The live build is still at 440.**
+- **Open, placement**: he wants **both** weapons on either side of the top of the building. The build has the sniper on the upper platform at y 2.9 and the launcher on the rooftop at y 5.8, so that is not done.
+- **What the pass learned**: splash ignores the vest entirely, so a rocket within about 4.5 m kills you, and that consequence was put to him. Also, the launcher's shipped pose was kept deliberately: every candidate pose that made the body read held the barrel 10 to 55 degrees off the view axis, which teaches a false aim. A barrel that leaves the frame is better than a gun that points somewhere other than where the shots land.
+
+### 11.10 Landing page fit
+
+- **State: reviewed, one change proposed, nothing built.**
+- **What a stranger actually saw** on 15 December, confirmed from screenshots rather than a report: a full-bleed motel poster with three pieces of text, Skip, "Tap to watch the intro", and "Tap anywhere for full screen". No name, no description, no play. The finding was put to him in the game channel.
+- **What did ship**: the music gating build, promoted live on 15 December. Front door **8.91 MB** against **18.46 MB**, zero mp3 requests before the first tap, no audio element until first touch.
+- **Why it is open**: deferred on 18 December because the cast look was moving under it, and reviewing a visitor experience that is about to change documents the wrong state.
+
+### 11.11 Other open Ji Ti Hei items, so they are not rediscovered
+
+| Item | State |
+|---|---|
+| **The repo holds the 2 December build, not the live one** | Asked 19 December whether to commit the live tree beside this document, and whether to fix the five code-versus-game divergences it found. No answer yet. See §9.4 |
+| **The server side exists only as something running** | The Pages Functions worker behind `/api/feedback` and `/api/feedback/list` has no source: it went with a sandbox rebuild on 10 December, and a compiled worker is not downloadable. **This is why every build goes to a branch alias and nothing can deploy to the production branch until it is rebuilt.** A restorable copy of the static site exists (104 files, 93 MB, round-trip verified). The code does not |
+| **Card design, two questions for him** | Not asked yet: on a pick card the arrow keys are the pick gesture, so `ArrowLeft` on the first setup card commits the left choice; and the boss card and payout summary are forward-only, unlike every other card. Nothing built |
+| **Hero and boss faces redone as shaded 3D heads** | Two renders are in the thread since 18 December, unanswered. Nothing is in the game. The finding was that the cast heads do not belong on the arena boss, and that the shipped Er's "hat" is actually a flat-top haircut |
+| **Six girls read as six people at garden distance** | Assets verified: all six are served from the live domain as `model/gltf-binary` (`girls/mei.glb` 3,015,856 B, `girls/jules.glb` 2,913,428 B and so on). Whether they are distinguishable at distance was never judged by him |
+| **Year 2 loop: harder each cycle** | Built and live: `?year=` 1 to 6, the poster shows the year, the ending card increments it, and `YEAR_HP` / `YEAR_DMG` / `YEAR_AIM` / `YEAR_GOONS` scale the fight. His verdict is outstanding |
+| **Player feedback triage** | Open. He set the rule on 11 December: do not action player feedback on blind faith; bring him one shortlist with a recommendation and the cost of each change. His own instructions are not feedback and continue |
+| **Drive housekeeping** | Two approvals waiting: a batched delete of four duplicate Drive twins (show the batch and its backups first, per his deletion rule) and a one-line go-ahead to rename the trench video's Drive filename |
+| Marketing campaign, social card images, traffic growth | Not game-build requests. Listed here only so the next person does not mistake them for engineering work |
+
+### 11.12 What is genuinely unbuilt, against what is merely unconfirmed
+
+If you have one conversation with him, this is the list to settle.
+
+**Genuinely not built:**
+1. Both roof weapons on the roof, as he asked, rather than one on the platform.
+2. A number for the rocket splash: 330 or back to 220. The build is at 440 and he said it felt too big.
+3. A bespoke cutscene after a boss win.
+4. Arena walls and sky materials, held out of the materials pass.
+5. Enemy strafe and idle animation clips.
+6. Any change to the landing page.
+7. The card-design questions, which were never asked.
+8. Shaded 3D heads in the game.
+9. The feedback worker rebuild, which is the gate on any production deploy.
+10. The Drive housekeeping approvals.
+
+**Built and waiting only on his verdict:** enemy movement, fullscreen, the umbrella fix, the materials pass, lofi mode, menu pause, boss flow, the sniper slowdown, the rocket reload and launcher scale, and the year loop.
+
+Do not present any of the second list as agreed, and do not rebuild any of it. Ask him to play the build he already has.
 
 ## Appendix: what was checked, and how
 
@@ -649,5 +776,7 @@ Run against a live fight in a browser, on 19 December 2026:
 | Night 6, boss, year 1 | 1 enemy, hp 190, vest 100, sniper, magazine 5/50 |
 | Arena | 159 nav nodes |
 | Screenshot | Boss fight HUD showing `BOSS: 1`, `ARMOUR 1`, health 100, `PISTOL 12 / 36`, build `ramphs44-8` |
+| Girl models | `girls/mei.glb` 3,015,856 B and `girls/jules.glb` 2,913,428 B served live as `model/gltf-binary` |
+| Open requests | Read from the todo record: every open Ji Ti Hei item, its description, and its full update history, quoted in §11 where his words are recorded |
 
 Not verified, and flagged as such in the text: the Pages project name and upload command, the current contents of `girls/`, whether `__jthNightRollback` is armed anywhere, and whether the kit bonuses were ever intended to be wired.
