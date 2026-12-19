@@ -4,6 +4,8 @@ Written 19 December 2026 for whoever takes this codebase over. Everything here w
 
 If you read only one thing: this game has **no source tree**. `main.js` is one generated file that contains the engine, the story shell and about sixty patch layers stacked on top of each other. That shapes everything below.
 
+**Which file is the game.** The game that is live at https://ji-ti-hei.anyinkling.com on 19 December 2026 is build tag `ramphs44-8`, `main.js` 9,510,453 bytes, sha256 `2bbbe2a6…`. The `main.js` at the root of this repository is the **2 December build**, 19,314,815 bytes, and it is **not** the live game. The live tree belongs in `build/live-20261219-ramphs44-8/`; that folder holds a README with the fetch instructions and an inventory, not the files themselves. Everything in this document describes the live build, not the root file.
+
 ---
 
 ## 0. How to read this document, and how to find any number in it
